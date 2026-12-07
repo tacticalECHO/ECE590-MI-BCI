@@ -111,6 +111,53 @@ The referenced baseline CSV is included under
 Saved EEGNet runs include CSV tables, per-trial predictions, JSON configurations
 and available figures.
 
+### Few-shot EEGNet calibration
+
+Evaluate subject adaptation after leave-one-subject-out (LOSO) training, using
+EEGNet-8,2, all 54 subjects, both sessions and four contiguous time blocks.
+The source model is trained only on the other subjects. For each target session
+and fold, one block is held out for testing, while class-balanced calibration
+trials are drawn from the other three blocks. Calibration sizes are 1, 2, 5,
+10 and 20 labeled trials per class, with five sampling seeds (0--4) and nested
+subsets. Zero-shot, classifier-only and full fine-tuning are evaluated on the
+same test trials. Each adaptation starts from the same source model.
+
+```bash
+python run_calibration.py --subjects all --direction both --model eegnet --device cuda --tag all54_few_shot
+```
+
+| Calibration method | Learning rate | Epochs |
+|---|---:|---:|
+| Classifier-only | 5e-4 | 20 |
+| Full fine-tuning | 1e-4 | 10 |
+
+Both methods use AdamW (weight decay 1e-4, batch size 64), fixed source
+channel normalization and BatchNorm running statistics, no dropout or
+augmentation during adaptation, and no target validation or early stopping.
+Classifier-only updates only the classification layer, while full fine-tuning
+updates all trainable parameters.
+
+The method-specific learning rates and epoch counts listed above are fixed
+across subjects and calibration sizes; no hyperparameter search is performed
+during the reported run. These settings were informed by preliminary experiments
+on the same subject cohort, so independent validation remains necessary.
+
+| Calibration option | Values |
+|---|---|
+| `--targets` | Optional subset of held-out subjects; the source cohort is unchanged |
+| `--sizes` | Trials per class, default `1,2,5,10,20` (zero-shot is automatic) |
+| `--seeds` | Calibration sampling seeds, default `0,1,2,3,4` |
+| `--methods` | `classifier_only full` (default both) |
+| `--lr`, `--epochs` | Optional shared overrides for both methods |
+| `--classifier-lr`, `--classifier-epochs` | Optional classifier-only overrides, taking precedence over shared overrides |
+| `--local-only` | Keep outputs under the ignored `.few_shot_local/` directory |
+| `--resume` | Continue an incomplete run with identical settings, code and tag |
+
+Use the same command with `--resume` to continue an interrupted run.
+Completed results are never overwritten. Checkpoints and intermediate files
+are stored under the gitignored `.few_shot_local/` directory.
+Results are written to `results/few_shot/<model>/<direction>/<tag>/`.
+
 ## Conditions
 
 | Name | Training data | Test data |
@@ -170,6 +217,39 @@ The baseline configuration (6 CSP components, no CSP regularization, LDA without
 
 Tables and the figure are in `results/csp_lda_sensitivity/both/all54_blocks` (`robustness.csv`, `sensitivity_summary.csv`, `sensitivity.png`); per-configuration results are under `configs/`.
 
+### Few-shot EEGNet calibration results
+
+The experiment covers 54 subjects, two sessions and four test blocks,
+with five calibration sampling seeds for each nonzero size. Balanced accuracy
+(BA) and gains are averaged over seeds, folds and sessions within each subject,
+then over subjects. Gains are relative to the matched zero-shot baseline;
+95% confidence intervals use subject-level bootstrap resampling and p-values
+use two-sided paired Wilcoxon tests with Holm correction across the ten
+method/size comparisons. The zero-shot mean BA is 71.24%.
+
+| Trials per class | Classifier-only BA | Gain (pp) | Holm p | Full fine-tuning BA | Gain (pp) | Holm p |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 71.85% | +0.61 | 0.12 | 73.31% | +2.07 | 1.82e-5 |
+| 2 | 72.39% | +1.15 | 0.00693 | 73.78% | +2.54 | 3.97e-6 |
+| 5 | 73.13% | +1.88 | 3.06e-5 | 74.29% | +3.05 | 1.23e-6 |
+| 10 | 73.72% | +2.48 | 5.86e-6 | 74.77% | +3.53 | 9.50e-8 |
+| 20 | 74.29% | +3.04 | 1.23e-6 | 75.00% | +3.76 | 3.40e-8 |
+
+At 20 trials per class, classifier-only improves 44/54 subjects (gain 95% CI
+[2.08, 4.08] pp); full fine-tuning improves 49/54 subjects (gain 95% CI
+[2.90, 4.65] pp). Both methods show increasing mean BA with calibration size.
+Full fine-tuning has a larger mean gain at every evaluated size and is
+significantly better than zero-shot at all five sizes; classifier-only shows
+significant gains from two trials per class (Holm-adjusted p < 0.05).
+Full fine-tuning at five trials per class achieves a similar mean gain to
+classifier-only at 20 trials per class (+3.05 vs. +3.04 pp).
+These p-values test each method against zero-shot, not against the other method.
+The findings are exploratory given the post-hoc selection of hyperparameters
+on the same cohort.
+
+Tables, calibration trial IDs, configuration and four figures are in
+`results/few_shot/eegnet/both/all54_few_shot/`.
+
 ## Layout
 
 ```
@@ -187,4 +267,7 @@ experiment_eeg/run_pruning.py EEGNet magnitude-pruning experiment
 run_ica_ablation.py         ICA ablation command-line entry point
 run_sensitivity.py          CSP+LDA sensitivity command-line entry point
 results/                    saved runs
+experiments/calibration.py  paired few-shot EEGNet adaptation and statistics
+utils/calibration_plotting.py calibration learning curves and paired figures
+run_calibration.py          fixed few-shot calibration command-line entry point
 ```
