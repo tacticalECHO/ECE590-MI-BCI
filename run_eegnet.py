@@ -1,5 +1,6 @@
 """Evaluate EEGNet on the Lee2019 MI time-block protocol."""
 
+import argparse
 from functools import partial
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import pandas as pd
 import torch
 from sklearn.model_selection import GroupShuffleSplit, train_test_split
 
-from data.loader import load_lee2019, parse_subjects
+from data.loader import DATASETS, load_dataset, parse_subjects, results_root
 from experiments.cross_subject import sample_matched
 from experiments.within_session import split_seeds, split_session
 from models.eegnet import (
@@ -20,6 +21,7 @@ from utils.plotting import save_figures
 
 
 RUNNING_MODEL = "eegnet_time_shift"
+DATASET = "lee2019"
 SUBJECTS = "all"
 DIRECTION = "both"
 OUT = Path("results")
@@ -147,20 +149,31 @@ def run_evaluations(
     return results, predictions
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description="EEGNet time-block evaluation")
+    parser.add_argument("--dataset", choices=sorted(DATASETS), default=DATASET,
+                        help="non-default datasets are saved under results/<dataset>/")
+    parser.add_argument("--model", choices=sorted(MODEL_VARIANTS), default=RUNNING_MODEL)
+    parser.add_argument("--subjects", default=SUBJECTS)
+    parser.add_argument("--tag", default=RUN_TAG)
+    return parser.parse_args()
+
+
 def main():
-    if RUNNING_MODEL not in MODEL_VARIANTS:
-        raise ValueError(f"Unknown RUNNING_MODEL {RUNNING_MODEL!r}. Choose from {', '.join(MODEL_VARIANTS)}.")
-    build_model, augment_batch, variant_config = MODEL_VARIANTS[RUNNING_MODEL]
-    subjects = parse_subjects(SUBJECTS)
+    args = parse_args()
+    running_model, dataset = args.model, args.dataset
+    build_model, augment_batch, variant_config = MODEL_VARIANTS[running_model]
+    subjects = parse_subjects(args.subjects, dataset)
     split = "blocks"
     seeds = split_seeds(split, ())
-    out_dir = new_run_dir(OUT / RUNNING_MODEL / DIRECTION, RUN_TAG, split)
-    print(f"Model: {RUNNING_MODEL}")
+    out_dir = new_run_dir(results_root(OUT, dataset) / running_model / DIRECTION, args.tag, split)
+    print(f"Dataset: {DATASETS[dataset]['name']}")
+    print(f"Model: {running_model}")
     print(f"Training seed: {TRAINING_SEED}, validation split seed: {VALIDATION_SPLIT_SEED}")
     print(f"Split: {split}, folds: {seeds}")
 
     print(f"Loading subjects...{subjects}")
-    data = load_lee2019(subjects, fmin=FMIN, fmax=FMAX, resample=128)
+    data = load_dataset(dataset, subjects, fmin=FMIN, fmax=FMAX, resample=128)
     print("Class counts:", pd.Series(data.y).value_counts().to_dict())
 
     results, predictions = run_evaluations(
@@ -172,7 +185,8 @@ def main():
         tables["within_chance_tests"] = chance
 
     config = {
-        "run": out_dir.name, "model": RUNNING_MODEL, "direction": DIRECTION, "split": split,
+        "run": out_dir.name, "model": running_model, "dataset": DATASETS[dataset]["description"],
+        "direction": DIRECTION, "split": split,
         "subjects": subjects, "seeds": seeds, "fmin": FMIN, "fmax": FMAX,
         "resample_hz": data.sfreq,
         "validation_fraction": VALIDATION_FRACTION,

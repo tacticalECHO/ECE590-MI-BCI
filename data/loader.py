@@ -4,10 +4,22 @@ from pathlib import Path
 
 import mne
 import numpy as np
-from moabb.datasets import Lee2019_MI
+from moabb.datasets import BNCI2014_001, Lee2019_MI
 from moabb.paradigms import LeftRightImagery
 
-ALL_SUBJECTS = tuple(range(1, 55))
+DATASETS = {
+    "lee2019": {
+        "name": "Lee2019_MI", "subjects": tuple(range(1, 55)), "cache": "lee2019_mi_v2",
+        "description": "Lee2019_MI offline labeled trials",
+        "make": lambda: Lee2019_MI(train_run=True, test_run=False),
+    },
+    "bnci2014_001": {
+        "name": "BNCI2014_001", "subjects": tuple(range(1, 10)), "cache": "bnci2014_001_v1",
+        "description": "BNCI2014_001 (BCI Competition IV 2a) left/right-hand trials, both sessions",
+        "make": BNCI2014_001,
+    },
+}
+ALL_SUBJECTS = DATASETS["lee2019"]["subjects"]
 DEFAULT_CACHE = Path(mne.get_config("MNE_DATA") or Path.home() / "mne_data") / "ECE590-cache"
 DIRECTIONS = {"1to2": [(0, 1)], "2to1": [(1, 0)], "both": [(0, 1), (1, 0)]}
 
@@ -43,14 +55,19 @@ class EEGData:
         return [(sessions[source], sessions[target]) for source, target in DIRECTIONS[direction]]
 
 
-def parse_subjects(spec):
+def results_root(out, dataset):
+    return Path(out) if dataset == "lee2019" else Path(out) / dataset
+
+
+def parse_subjects(spec, dataset="lee2019"):
+    info = DATASETS[dataset]
     if spec.strip().lower() == "all":
-        return list(ALL_SUBJECTS)
+        return list(info["subjects"])
     subjects = [int(s) for s in spec.split(",") if s.strip()]
     if not subjects or len(set(subjects)) != len(subjects):
         raise ValueError("Use unique subject IDs, e.g. 1,2,3,4,5")
-    if not set(subjects) <= set(ALL_SUBJECTS):
-        raise ValueError("Lee2019_MI subjects must be from 1 to 54")
+    if not set(subjects) <= set(info["subjects"]):
+        raise ValueError(f"{info['name']} subjects must be from {min(info['subjects'])} to {max(info['subjects'])}")
     return subjects
 
 
@@ -71,8 +88,8 @@ def download_lee2019(subjects, retries=3):
     return failed
 
 
-def _load_subject(subject, fmin, fmax, resample):
-    dataset = Lee2019_MI(train_run=True, test_run=False)
+def _load_subject(subject, fmin, fmax, resample, dataset_name="lee2019"):
+    dataset = DATASETS[dataset_name]["make"]()
     paradigm = LeftRightImagery(fmin=fmin, fmax=fmax, resample=resample)
     epochs, y, meta = paradigm.get_data(
         dataset=dataset, subjects=[subject], return_epochs=True
@@ -81,6 +98,11 @@ def _load_subject(subject, fmin, fmax, resample):
     meta = meta.reset_index(drop=True)
     if not len(X) == len(y) == len(meta):
         raise RuntimeError(f"Subject {subject}: epoch, label and metadata counts do not match")
+    if "run" in meta:
+        for _, group in meta.groupby("session", sort=False):
+            runs = group["run"].astype(str).tolist()
+            if runs != sorted(runs) or list(group.index) != list(range(group.index[0], group.index[-1] + 1)):
+                raise RuntimeError(f"Subject {subject}: trials are not in chronological run order")
     return {
         "X": np.asarray(X),
         "y": np.asarray(y, dtype=str),
@@ -91,15 +113,15 @@ def _load_subject(subject, fmin, fmax, resample):
     }
 
 
-def _cached_subject(subject, fmin, fmax, resample, cache_dir):
+def _cached_subject(subject, fmin, fmax, resample, cache_dir, dataset="lee2019"):
     if cache_dir is None:
-        return _load_subject(subject, fmin, fmax, resample)
-    path = (Path(cache_dir) / f"lee2019_mi_v2_{fmin:g}-{fmax:g}Hz_{resample}Hz"
+        return _load_subject(subject, fmin, fmax, resample, dataset)
+    path = (Path(cache_dir) / f"{DATASETS[dataset]['cache']}_{fmin:g}-{fmax:g}Hz_{resample}Hz"
             / f"subject_{subject:02d}.npz")
     if path.exists():
         with np.load(path) as cached:
             return {key: cached[key] for key in cached.files}
-    arrays = _load_subject(subject, fmin, fmax, resample)
+    arrays = _load_subject(subject, fmin, fmax, resample, dataset)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp.npz")
     np.savez(temporary, **arrays)
@@ -108,9 +130,13 @@ def _cached_subject(subject, fmin, fmax, resample, cache_dir):
 
 
 def load_lee2019(subjects, fmin=8.0, fmax=32.0, resample=128, cache_dir=DEFAULT_CACHE):
+    return load_dataset("lee2019", subjects, fmin=fmin, fmax=fmax, resample=resample, cache_dir=cache_dir)
+
+
+def load_dataset(dataset, subjects, fmin=8.0, fmax=32.0, resample=128, cache_dir=DEFAULT_CACHE):
     parts = []
     for i, subject in enumerate(subjects, 1):
-        parts.append(_cached_subject(subject, fmin, fmax, resample, cache_dir))
+        parts.append(_cached_subject(subject, fmin, fmax, resample, cache_dir, dataset))
         print(f"\rLoaded {i}/{len(subjects)} subjects", end="", flush=True)
     print()
 

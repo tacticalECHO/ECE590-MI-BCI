@@ -2,11 +2,10 @@ import argparse
 import json
 from datetime import datetime
 from functools import partial
-from pathlib import Path
 
 import pandas as pd
 
-from data.loader import DEFAULT_CACHE, DIRECTIONS, load_lee2019, parse_subjects
+from data.loader import DATASETS, DEFAULT_CACHE, DIRECTIONS, load_dataset, parse_subjects, results_root
 from experiments import cross_session, cross_subject, within_session
 from experiments.within_session import SPLITS, split_seeds
 from models.csp_lda import build_csp_lda
@@ -25,7 +24,9 @@ def parse_seeds(spec):
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Lee2019 MI baselines")
+    parser = argparse.ArgumentParser(description="Motor-imagery baselines")
+    parser.add_argument("--dataset", choices=sorted(DATASETS), default="lee2019",
+                        help="lee2019 (main) or bnci2014_001 (validation); non-default datasets are saved under results/<dataset>/")
     parser.add_argument("--model", choices=sorted(MODELS), default="csp_lda")
     parser.add_argument("--subjects", default="1,2,3,4,5", help="comma-separated IDs or 'all'")
     parser.add_argument("--seeds", default=DEFAULT_SEEDS, help="comma-separated split seeds")
@@ -92,7 +93,7 @@ def save_tables(out_dir, results, predictions, tables, config):
 
 def main():
     args = parse_args()
-    direction_dir = Path(args.out) / args.model / args.direction
+    direction_dir = results_root(args.out, args.dataset) / args.model / args.direction
 
     if args.plot_only:
         out_dir = direction_dir / args.tag if args.tag else latest_run(direction_dir)
@@ -100,15 +101,15 @@ def main():
         print("Figures saved to", out_dir.resolve())
         return
 
-    subjects = parse_subjects(args.subjects)
+    subjects = parse_subjects(args.subjects, args.dataset)
     seeds = split_seeds(args.split, parse_seeds(args.seeds))
     if len(subjects) < 3:
         raise ValueError("Use at least 3 subjects for a meaningful cross-subject evaluation")
     out_dir = new_run_dir(direction_dir, args.tag, args.split)
     print(f"Split: {args.split}, seeds/folds: {seeds}")
 
-    print(f"Loading Lee2019_MI subjects {subjects} (first run downloads data)")
-    data = load_lee2019(subjects, fmin=args.fmin, fmax=args.fmax, resample=args.resample,
+    print(f"Loading {DATASETS[args.dataset]['name']} subjects {subjects} (first run downloads data)")
+    data = load_dataset(args.dataset, subjects, fmin=args.fmin, fmax=args.fmax, resample=args.resample,
                         cache_dir=None if args.no_cache else DEFAULT_CACHE)
     print("X shape (trials, channels, samples):", data.X.shape)
     print("Class counts:", pd.Series(data.y).value_counts().to_dict())
@@ -130,7 +131,7 @@ def main():
         "subjects": subjects, "seeds": seeds,
         "fmin": args.fmin, "fmax": args.fmax, "resample_hz": args.resample,
         "n_components": args.n_components,
-        "dataset": "Lee2019_MI offline labeled trials",
+        "dataset": DATASETS[args.dataset]["description"],
         "within_session": f"source session(s) of the chosen direction, {split_text}",
         "cross_session": "train on the same 75% of the source session, test on all of the target session",
         "cross_subject": "leave-one-subject-out: train on all trials of the other selected subjects, test on the same held-out trials as within_session",

@@ -20,6 +20,13 @@ python run_baselines.py --subjects all --direction both --split blocks --tag all
 python run_baselines.py --direction both --tag all54_blocks --plot-only
 ```
 
+Validation on BNCI2014_001 (BCI Competition IV 2a, 9 subjects, 22 channels, left/right hand only) uses the same preprocessing and protocol; results are written to `results/bnci2014_001/<model>/<direction>/<tag>/`:
+
+```bash
+python run_baselines.py --dataset bnci2014_001 --subjects all --direction both --split blocks --tag all9_blocks
+python run_eegnet.py --dataset bnci2014_001 --model eegnet --tag all9_blocks
+```
+
 CSP+LDA hyperparameter sensitivity (20 configurations on the same time-block splits; `--resume` continues an interrupted run, `--n-jobs` sets how many configurations run in parallel, each needing up to about 14 GB of memory with all 54 subjects):
 
 ```bash
@@ -63,7 +70,8 @@ interval for the mean still includes zero.
 
 | Option | Values |
 |---|---|
-| `--subjects` | `all` or comma-separated IDs (1-54) |
+| `--dataset` | `lee2019` (default) or `bnci2014_001` |
+| `--subjects` | `all` or comma-separated IDs (1-54 for Lee2019, 1-9 for BNCI2014_001) |
 | `--direction` | `1to2`, `2to1`, `both` |
 | `--split` | `random` (stratified 75/25 per seed), `chrono` (last 25% held out), `blocks` (4 contiguous time blocks) |
 | `--seeds` | comma-separated split seeds, default `0..9` |
@@ -217,6 +225,38 @@ The baseline configuration (6 CSP components, no CSP regularization, LDA without
 
 Tables and the figure are in `results/csp_lda_sensitivity/both/all54_blocks` (`robustness.csv`, `sensitivity_summary.csv`, `sensitivity.png`); per-configuration results are under `configs/`.
 
+### BNCI2014_001 validation
+
+The CSP+LDA baseline was repeated on BNCI2014_001 with the same pipeline: left/right-hand trials, 8–32 Hz, 128 Hz, 4 s epochs from cue onset, 4 contiguous time blocks per session, both directions. Each subject has 144 trials per session (72 per class), so each test block holds 36 trials, and leave-one-subject-out training uses only 8 other subjects.
+
+| Metric | BNCI2014_001, 9 subjects | p | Lee2019, 54 subjects |
+|---|---|---|---|
+| `within_session` | 0.784 [0.695, 0.868] | 0.002 | 0.711 |
+| `cross_session` | 0.735 [0.649, 0.818] | 0.002 | 0.617 |
+| `cross_subject` | 0.658 [0.593, 0.731] | 0.002 | 0.647 |
+| `G_session` | 0.049 [0.021, 0.083] | 0.012 | 0.093 |
+| `G_subject` | 0.125 [0.077, 0.175] | 0.004 | 0.063 |
+
+- Both gaps are again positive and significant, so the main finding replicates: within-session accuracy does not transfer fully to a new session or a new subject.
+- The order of the gaps is reversed. With 8 training subjects instead of 53, cross-subject accuracy stays near the Lee2019 level while within-session accuracy is higher, so `G_subject` exceeds `G_session`. The relative size of the two gaps therefore depends on the dataset and on the size of the cross-subject training pool, and should not be generalized from Lee2019 alone.
+- With 9 subjects the smallest possible two-sided Wilcoxon p is 0.004, and the CIs are wide; this is a consistency check, not an independent estimate. Within-session accuracy is above chance for 9 of 9 subjects.
+
+EEGNet-8,2 (`eegnet`, training seed 0) was run on the same splits with the hyperparameters fixed from the Lee2019 runs, so none of them was tuned on BNCI2014_001. Differences are EEGNet minus CSP+LDA per subject, with two-sided Wilcoxon tests (n = 9).
+
+| Metric | CSP+LDA | EEGNet | Difference | Subjects where EEGNet is higher | p |
+|---|---|---|---|---|---|
+| `within_session` | 0.784 | 0.684 | −0.100 | 2/9 | 0.027 |
+| `cross_session` | 0.735 | 0.681 | −0.054 | 2/9 | 0.074 |
+| `cross_subject` | 0.658 | 0.693 | +0.035 | 6/9 | 0.36 |
+| `G_session` | 0.049 | 0.003 | −0.046 | 3/9 | 0.098 |
+| `G_subject` | 0.125 | −0.009 | −0.134 | 0/9 | 0.004 |
+
+- The direction of every difference matches Lee2019: EEGNet is weaker than CSP+LDA when trained on one session of one subject and stronger when trained on other subjects.
+- EEGNet's gaps are not significant (`G_session` 0.003, p = 0.82; `G_subject` −0.009, p = 0.65). This reflects weak within-session training rather than better generalization: with 86 training trials, EEGNet's within-session accuracy is above chance for only 5 of 9 subjects (CSP+LDA: 9 of 9), and subjects 2, 5, 6 and 7 stay near 0.5.
+- Only one training seed was run; the standard deviation of within-session accuracy across folds reaches 0.12 for single subjects.
+
+Full tables are in `results/bnci2014_001/csp_lda/both/all9_blocks` and `results/bnci2014_001/eegnet/both/all9_blocks`.
+
 ### Few-shot EEGNet calibration results
 
 The experiment covers 54 subjects, two sessions and four test blocks,
@@ -253,7 +293,7 @@ Tables, calibration trial IDs, configuration and four figures are in
 ## Layout
 
 ```
-data/loader.py              Lee2019 loading, caching, session directions
+data/loader.py              Lee2019 and BNCI2014_001 loading, caching, session directions
 models/csp_lda.py           CSP + LDA pipeline
 models/eegnet.py            PyTorch EEGNet-8,2 model and training
 experiments/                within-session, cross-session, cross-subject runs
