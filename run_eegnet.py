@@ -156,11 +156,14 @@ def parse_args():
     parser.add_argument("--model", choices=sorted(MODEL_VARIANTS), default=RUNNING_MODEL)
     parser.add_argument("--subjects", default=SUBJECTS)
     parser.add_argument("--tag", default=RUN_TAG)
+    parser.add_argument("--training-seed", type=int, default=TRAINING_SEED)
     return parser.parse_args()
 
 
 def main():
+    global TRAINING_SEED
     args = parse_args()
+    TRAINING_SEED = args.training_seed
     running_model, dataset = args.model, args.dataset
     build_model, augment_batch, variant_config = MODEL_VARIANTS[running_model]
     subjects = parse_subjects(args.subjects, dataset)

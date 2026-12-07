@@ -1,0 +1,40 @@
+{
+  "run": "all9_blocks_seed2",
+  "model": "eegnet",
+  "dataset": "BNCI2014_001 (BCI Competition IV 2a) left/right-hand trials, both sessions",
+  "direction": "both",
+  "split": "blocks",
+  "subjects": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "fmin": 8.0,
+  "fmax": 32.0,
+  "resample_hz": 128.0,
+  "validation_fraction": 0.2,
+  "validation_split_seed": 0,
+  "training_seed": 2,
+  "device": "cuda",
+  "small_pool_batch_size": 8,
+  "small_pool_dropout": 0.25,
+  "small_pool_learning_rate": 0.003,
+  "loso_batch_size": 64,
+  "loso_dropout": 0.5,
+  "loso_learning_rate": 0.001,
+  "max_epochs": 60,
+  "patience": 10,
+  "weight_decay": 0.0001
+}

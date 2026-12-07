@@ -25,6 +25,7 @@ Validation on BNCI2014_001 (BCI Competition IV 2a, 9 subjects, 22 channels, left
 ```bash
 python run_baselines.py --dataset bnci2014_001 --subjects all --direction both --split blocks --tag all9_blocks
 python run_eegnet.py --dataset bnci2014_001 --model eegnet --tag all9_blocks
+python run_eegnet.py --dataset bnci2014_001 --model eegnet --training-seed 1 --tag all9_blocks_seed1
 ```
 
 CSP+LDA hyperparameter sensitivity (20 configurations on the same time-block splits; `--resume` continues an interrupted run, `--n-jobs` sets how many configurations run in parallel, each needing up to about 14 GB of memory with all 54 subjects):
@@ -241,21 +242,22 @@ The CSP+LDA baseline was repeated on BNCI2014_001 with the same pipeline: left/r
 - The order of the gaps is reversed. With 8 training subjects instead of 53, cross-subject accuracy stays near the Lee2019 level while within-session accuracy is higher, so `G_subject` exceeds `G_session`. The relative size of the two gaps therefore depends on the dataset and on the size of the cross-subject training pool, and should not be generalized from Lee2019 alone.
 - With 9 subjects the smallest possible two-sided Wilcoxon p is 0.004, and the CIs are wide; this is a consistency check, not an independent estimate. Within-session accuracy is above chance for 9 of 9 subjects.
 
-EEGNet-8,2 (`eegnet`, training seed 0) was run on the same splits with the hyperparameters fixed from the Lee2019 runs, so none of them was tuned on BNCI2014_001. Differences are EEGNet minus CSP+LDA per subject, with two-sided Wilcoxon tests (n = 9).
+EEGNet-8,2 (`eegnet`) was run on the same splits with training seeds 0, 1 and 2 and the hyperparameters fixed from the Lee2019 runs, so none of them was tuned on BNCI2014_001. EEGNet values are the mean over the three seeds for each subject. Differences are EEGNet minus CSP+LDA per subject, with two-sided Wilcoxon tests (n = 9).
 
-| Metric | CSP+LDA | EEGNet | Difference | Subjects where EEGNet is higher | p |
+| Metric | CSP+LDA | EEGNet (3 seeds) | Difference | Subjects where EEGNet is higher | p |
 |---|---|---|---|---|---|
-| `within_session` | 0.784 | 0.684 | −0.100 | 2/9 | 0.027 |
-| `cross_session` | 0.735 | 0.681 | −0.054 | 2/9 | 0.074 |
-| `cross_subject` | 0.658 | 0.693 | +0.035 | 6/9 | 0.36 |
-| `G_session` | 0.049 | 0.003 | −0.046 | 3/9 | 0.098 |
-| `G_subject` | 0.125 | −0.009 | −0.134 | 0/9 | 0.004 |
+| `within_session` | 0.784 | 0.700 | −0.084 | 2/9 | 0.027 |
+| `cross_session` | 0.735 | 0.689 | −0.046 | 3/9 | 0.14 |
+| `cross_subject` | 0.658 | 0.697 | +0.038 | 6/9 | 0.13 |
+| `G_session` | 0.049 | 0.011 | −0.039 | 3/9 | 0.098 |
+| `G_subject` | 0.125 | 0.003 | −0.122 | 0/9 | 0.004 |
 
-- The direction of every difference matches Lee2019: EEGNet is weaker than CSP+LDA when trained on one session of one subject and stronger when trained on other subjects.
-- EEGNet's gaps are not significant (`G_session` 0.003, p = 0.82; `G_subject` −0.009, p = 0.65). This reflects weak within-session training rather than better generalization: with 86 training trials, EEGNet's within-session accuracy is above chance for only 5 of 9 subjects (CSP+LDA: 9 of 9), and subjects 2, 5, 6 and 7 stay near 0.5.
-- Only one training seed was run; the standard deviation of within-session accuracy across folds reaches 0.12 for single subjects.
+Seed means for EEGNet: `within_session` 0.684, 0.709, 0.706; `cross_session` 0.681, 0.694, 0.692; `cross_subject` 0.693, 0.687, 0.710.
 
-Full tables are in `results/bnci2014_001/csp_lda/both/all9_blocks` and `results/bnci2014_001/eegnet/both/all9_blocks`.
+- The direction of every difference matches Lee2019: EEGNet is weaker than CSP+LDA when trained on one session of one subject and stronger when trained on other subjects. Only the within-session difference and the `G_subject` difference are significant with 9 subjects.
+- EEGNet's gaps are not significant (`G_session` 0.011, p = 0.43; `G_subject` 0.003, p = 1.0). This reflects weak within-session training rather than better generalization: with 86 training trials, EEGNet's within-session accuracy is above chance for 5 or 6 of 9 subjects depending on the seed (CSP+LDA: 9 of 9), and subjects 2, 5 and 7 stay near 0.5 on average.
+
+Full tables are in `results/bnci2014_001/csp_lda/both/all9_blocks` and `results/bnci2014_001/eegnet/both/all9_blocks` (seed 0), `all9_blocks_seed1` and `all9_blocks_seed2`.
 
 ### Few-shot EEGNet calibration results
 
