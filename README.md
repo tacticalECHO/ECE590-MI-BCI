@@ -51,6 +51,20 @@ This is label-free recording-level
 preprocessing; the held-out recording contributes unlabeled data to its own ICA
 decomposition. The run config records this scope explicitly.
 
+Within- and cross-session ICA ablation with ICA fit on training data only
+(same 1--40 Hz fit band, Fp1/Fp2 proxies, threshold and 8--32 Hz CSP+LDA
+evaluation as above):
+
+```bash
+python run_ica_session.py --subjects all --direction both --ica-seed 0 --n-jobs 8 --threads 3 --tag all54_ica_seed0
+```
+
+In each time-block fold, ICA is fit without labels to the three training
+blocks of the source session and applied unchanged to the training blocks, the
+held-out block (`within_session`) and the whole target session
+(`cross_session`). No test trial is used to fit ICA or to select components.
+Results are written to `results/ica_session/csp_lda/<direction>/<tag>/`.
+
 ### ICA stability result
 
 The full 54-subject experiment was repeated with three FastICA initialization
@@ -68,6 +82,34 @@ converged for every seed. The direction varies slightly with initialization,
 but ICA does not provide a stable improvement over the paired baseline. Seed 2
 shows a small negative signed-rank result, while its bootstrap confidence
 interval for the mean still includes zero.
+
+### Within- and cross-session ICA result
+
+`run_ica_session.py` repeats the ablation for the within-session and
+cross-session conditions with ICA fit only on the training blocks of each fold
+(432 ICA fits per seed: 54 subjects × 2 source sessions × 4 folds). Each fit
+removed one or two components (mean 1.42), and 429–430 of 432 fits converged
+for each seed. Values are per-subject means over the three FastICA seeds; delta
+is ICA minus baseline balanced accuracy with a bootstrap 95% CI and a two-sided
+Wilcoxon test over 54 subjects.
+
+| Condition | Baseline | ICA | Delta | Improved / worsened | Wilcoxon p |
+|---|---:|---:|---:|---:|---:|
+| `within_session` | 0.7050 | 0.7042 | −0.0008 [−0.0062, +0.0044] | 26 / 25 | 0.94 |
+| `cross_session` | 0.6128 | 0.6118 | −0.0010 [−0.0038, +0.0016] | 28 / 25 | 0.66 |
+| `G_session` | 0.0921 | 0.0924 | +0.0002 [−0.0056, +0.0060] | 28 / 25 | 0.59 |
+
+The per-seed mean deltas are −0.0014, −0.0009 and −0.0000 (`within_session`)
+and −0.0014, −0.0007 and −0.0009 (`cross_session`); no seed reaches p < 0.4.
+With no test data used to fit ICA, ocular-proxy ICA leaves within-session and
+cross-session accuracy and the session gap unchanged, consistent with the
+cross-subject result above. An ICA fit on one session can also be applied to the
+other session without a measurable loss. The baseline here is filtered from 1–40 Hz data
+to 8–32 Hz, so it differs slightly from the main CSP+LDA results
+(`within_session` 0.705 vs 0.711, `cross_session` 0.613 vs 0.617).
+
+Results are in `results/ica_session/csp_lda/both/all54_ica_seed0`,
+`all54_ica_seed1` and `all54_ica_seed2`.
 
 | Option | Values |
 |---|---|
@@ -226,6 +268,60 @@ The baseline configuration (6 CSP components, no CSP regularization, LDA without
 
 Tables and the figure are in `results/csp_lda_sensitivity/both/all54_blocks` (`robustness.csv`, `sensitivity_summary.csv`, `sensitivity.png`); per-configuration results are under `configs/`.
 
+### EEGNet results
+
+EEGNet-8,2 (`eegnet`), all 54 subjects, both directions, the same four time-block folds as CSP+LDA. EEGNet values are the per-subject mean over training seeds 0, 1 and 2 with fixed data and validation splits. Conditions are tested one-sided against 0.5 and gaps two-sided against 0; differences are EEGNet minus CSP+LDA per subject with two-sided Wilcoxon tests. All CIs are bootstrap 95% CIs over subjects.
+
+| Metric | EEGNet (3 seeds) | p | CSP+LDA | Difference | Subjects where EEGNet is higher | p |
+|---|---|---|---|---|---|---|
+| `within_session` | 0.630 [0.594, 0.668] | < 1e-9 | 0.711 | −0.081 [−0.106, −0.057] | 9/54 | < 1e-6 |
+| `cross_session` | 0.599 [0.566, 0.636] | < 1e-9 | 0.617 | −0.019 [−0.037, −0.002] | 22/54 | 0.053 |
+| `cross_subject` | 0.722 [0.689, 0.756] | < 1e-9 | 0.647 | +0.074 [+0.057, +0.093] | 48/54 | < 1e-7 |
+| `cross_subject_matched` | 0.507 [0.504, 0.511] | < 0.001 | 0.511 | −0.004 [−0.011, +0.002] | 26/54 | 0.46 |
+| `G_session` | 0.031 [0.019, 0.045] | < 1e-5 | 0.093 | −0.062 [−0.083, −0.043] | 13/54 | < 1e-6 |
+| `G_subject` | −0.092 [−0.123, −0.060] | < 1e-5 | 0.063 | −0.155 [−0.187, −0.125] | 6/54 | < 1e-8 |
+
+Seed means for EEGNet: `within_session` 0.631, 0.628, 0.629; `cross_session` 0.603, 0.594, 0.598; `cross_subject` 0.712, 0.723, 0.730.
+
+- EEGNet is weaker than CSP+LDA when trained on about 60 trials from one session of one subject, and stronger when trained on all trials of the other 53 subjects. As a result, `G_subject` is negative for EEGNet: a model trained on other subjects outperforms one trained on the test subject's own session.
+- With a training pool matched to the within-session size, both models are near chance in the cross-subject condition (EEGNet 0.507, CSP+LDA 0.511). The cross-subject advantage of EEGNet therefore comes from the much larger pooled training set, not from subject invariance at equal data.
+- EEGNet's `G_session` is significantly positive but smaller than for CSP+LDA, mainly because its within-session accuracy is lower; its cross-session accuracy is also lower than CSP+LDA's.
+- Training randomness alone changes `cross_subject` by up to 0.018 between seeds (seed 2 minus seed 0, Wilcoxon p = 0.005), so single-seed differences of this size are not evidence of a real effect.
+
+#### Hyperparameter selection
+
+The within-session and cross-session models are trained on small pools (about 60 trials after the validation split), so their batch size, learning rate and dropout were tuned. Selection used validation balanced accuracy from the validation split inside each training pool, never the test blocks. Batch size (64, 32, 16, 8) was chosen on 6 development subjects and checked on 6 other subjects; learning rate (0.0003, 0.001, 0.003) and dropout (0.25, 0.5) were then chosen by a 3 × 2 grid on the same 24 validation folds. The 12 development subjects are part of the 54-subject cohort. The LOSO models kept the initial settings (batch size 64, learning rate 0.001, dropout 0.5).
+
+The three 54-subject runs with training seed 0 show the effect of the selected settings:
+
+| Run | Batch size | Learning rate | Dropout | `within_session` | `cross_session` | `cross_subject` |
+|---|---|---|---|---|---|---|
+| `20261124-022700_blocks` (initial) | 64 | 0.001 | 0.5 | 0.525 | 0.521 | 0.710 |
+| `20261124-135219_blocks` | 8 | 0.001 | 0.5 | 0.604 | 0.581 | 0.713 |
+| `20261124-160122_blocks` (final) | 8 | 0.003 | 0.25 | 0.631 | 0.603 | 0.712 |
+
+Only the final configuration is used in the results above and in the comparisons below.
+
+#### EEGNet variants
+
+Each variant changes one component of EEGNet and is compared with the baseline on the same splits (paired differences over 54 subjects, bootstrap 95% CI).
+
+| Variant | Seeds | `within_session` | `cross_session` | `cross_subject` |
+|---|---|---|---|---|
+| GroupNorm | 0 | −0.048 [−0.071, −0.027] | −0.036 [−0.057, −0.019] | +0.013 [+0.000, +0.025] |
+| Log-variance pooling | 0 | −0.057 [−0.076, −0.038] | −0.041 [−0.057, −0.024] | +0.004 [−0.010, +0.019] |
+| Time-shift augmentation | 0, 1, 2 | +0.005 [−0.002, +0.011] | +0.001 [−0.003, +0.004] | −0.002 [−0.007, +0.004] |
+| Pruning 10% (no retraining) | 0 | +0.001 [−0.002, +0.003] | −0.000 [−0.002, +0.002] | +0.000 [−0.003, +0.004] |
+| Pruning 20% (no retraining) | 0 | −0.001 [−0.005, +0.004] | −0.001 [−0.004, +0.001] | −0.002 [−0.008, +0.005] |
+| Pruning 40% (no retraining) | 0 | −0.003 [−0.009, +0.003] | −0.003 [−0.006, +0.000] | −0.024 [−0.039, −0.010] |
+
+- GroupNorm and log-variance pooling clearly hurt the small-pool conditions. Their small cross-subject gains are single-seed results within the seed-to-seed variation of 0.018 and are not considered reliable.
+- Time-shift augmentation has no effect over three seeds.
+- Convolution weights can be pruned by 20% without loss; at 40% the cross-subject model loses 0.024.
+- None of the variants improves on the original EEGNet, so the original model is the one reported.
+
+Single-seed variants are compared with baseline seed 0 (`results/eegnet/both/20261124-160122_blocks`), time shift with the three baseline seeds (`20261124-160122_blocks`, `20261125-233125_blocks`, `20261126-032934_blocks`). Variant results are under `results/eegnet_group_norm`, `results/eegnet_logvar_pool`, `results/eegnet_time_shift` and `results/eegnet_pruning`.
+
 ### BNCI2014_001 validation
 
 The CSP+LDA baseline was repeated on BNCI2014_001 with the same pipeline: left/right-hand trials, 8–32 Hz, 128 Hz, 4 s epochs from cue onset, 4 contiguous time blocks per session, both directions. Each subject has 144 trials per session (72 per class), so each test block holds 36 trials, and leave-one-subject-out training uses only 8 other subjects.
@@ -300,6 +396,7 @@ models/csp_lda.py           CSP + LDA pipeline
 models/eegnet.py            PyTorch EEGNet-8,2 model and training
 experiments/                within-session, cross-session, cross-subject runs
 experiments/ica_ablation.py paired recording-level ICA ablation
+experiments/ica_session.py  within/cross-session ICA ablation, ICA fit on training blocks
 experiments/sensitivity.py  CSP+LDA hyperparameter grid
 utils/metrics.py            scores, gap tables, statistics
 utils/plotting.py           figures
@@ -307,6 +404,7 @@ run_baselines.py            command-line entry point
 run_eegnet.py               EEGNet time-block evaluation entry point
 experiment_eeg/run_pruning.py EEGNet magnitude-pruning experiment
 run_ica_ablation.py         ICA ablation command-line entry point
+run_ica_session.py          within/cross-session ICA ablation entry point
 run_sensitivity.py          CSP+LDA sensitivity command-line entry point
 results/                    saved runs
 experiments/calibration.py  paired few-shot EEGNet adaptation and statistics
