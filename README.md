@@ -101,10 +101,10 @@ Wilcoxon test over 54 subjects.
 
 The per-seed mean deltas are −0.0014, −0.0009 and −0.0000 (`within_session`)
 and −0.0014, −0.0007 and −0.0009 (`cross_session`); no seed reaches p < 0.4.
-With no test data used to fit ICA, ocular-proxy ICA leaves within-session and
-cross-session accuracy and the session gap unchanged, consistent with the
-cross-subject result above. An ICA fit on one session can also be applied to the
-other session without a measurable loss. The baseline here is filtered from 1–40 Hz data
+With no test data used to fit ICA, ocular-proxy ICA produces no consistent change
+in within-session or cross-session accuracy or in the session gap, consistent with
+the cross-subject result above. Applying an ICA fit on one session to the other
+session also produces no detectable change in cross-session accuracy. The baseline here is filtered from 1–40 Hz data
 to 8–32 Hz, so it differs slightly from the main CSP+LDA results
 (`within_session` 0.705 vs 0.711, `cross_session` 0.613 vs 0.617).
 
@@ -220,7 +220,7 @@ Results are written to `results/few_shot/<model>/<direction>/<tag>/`.
 
 Gaps: `G_session = within_session - cross_session`, `G_subject = within_session - cross_subject`. The primary metric is balanced accuracy. Group statistics use a Wilcoxon signed-rank test and a bootstrap 95% CI over subjects; with `--split blocks`, per-subject binomial tests against chance are added.
 
-`cross_subject_matched` (a pooled sample of other subjects matched to the within-session training size) is a supplementary control kept in the CSV files only.
+`cross_subject_matched` (a random sample of the other subjects' trials matched to the within-session training size) is a supplementary control kept in the CSV files only. The sample is stratified by subject and class when it can hold every subject-class pair and by class only otherwise; on Lee2019 the 75-trial pools are stratified by class only and cover 39–45 of the 53 other subjects.
 
 ## Results
 
@@ -243,7 +243,7 @@ Direction values are from the time-block split.
 
 - Both gaps are positive and significant. Generalizing to a new session costs more than generalizing to a new subject when the cross-subject model is trained on all 53 other subjects.
 - The cross-subject model uses about 140 times more training trials than the within-session model, so `G_subject` is a conservative estimate of the subject shift.
-- Random and time-block splits agree (per-subject within-session correlation 0.97), so the random split does not inflate within-session accuracy through temporal leakage.
+- Random and time-block splits agree (per-subject within-session correlation 0.97), which suggests that temporal correlations do not substantially inflate within-session accuracy under the random split.
 - Within-session accuracy is significantly above chance (binomial test, p < 0.05) for 43 of 54 subjects.
 
 Full tables and figures are in `results/csp_lda/both/all54_random` and `results/csp_lda/both/all54_blocks`.
@@ -284,7 +284,7 @@ EEGNet-8,2 (`eegnet`), all 54 subjects, both directions, the same four time-bloc
 Seed means for EEGNet: `within_session` 0.631, 0.628, 0.629; `cross_session` 0.603, 0.594, 0.598; `cross_subject` 0.712, 0.723, 0.730.
 
 - EEGNet is weaker than CSP+LDA when trained on about 60 trials from one session of one subject, and stronger when trained on all trials of the other 53 subjects. As a result, `G_subject` is negative for EEGNet: a model trained on other subjects outperforms one trained on the test subject's own session.
-- With a training pool matched to the within-session size, both models are near chance in the cross-subject condition (EEGNet 0.507, CSP+LDA 0.511). The cross-subject advantage of EEGNet therefore comes from the much larger pooled training set, not from subject invariance at equal data.
+- With a training pool matched to the within-session size, both models are near chance in the cross-subject condition (EEGNet 0.507, CSP+LDA 0.511). The cross-subject advantage of EEGNet therefore depends strongly on the size of the pooled training set. The control does not separate pool size from the number of subjects in the pool, so it does not show that subject-invariant features are absent.
 - EEGNet's `G_session` is significantly positive but smaller than for CSP+LDA, mainly because its within-session accuracy is lower; its cross-session accuracy is also lower than CSP+LDA's.
 - Training randomness alone changes `cross_subject` by up to 0.018 between seeds (seed 2 minus seed 0, Wilcoxon p = 0.005), so single-seed differences of this size are not evidence of a real effect.
 
@@ -317,7 +317,7 @@ Each variant changes one component of EEGNet and is compared with the baseline o
 
 - GroupNorm and log-variance pooling clearly hurt the small-pool conditions. Their small cross-subject gains are single-seed results within the seed-to-seed variation of 0.018 and are not considered reliable.
 - Time-shift augmentation has no effect over three seeds.
-- Convolution weights can be pruned by 20% without loss; at 40% the cross-subject model loses 0.024.
+- Pruning up to 20% of the convolution weights produces no detectable loss; at 40% the cross-subject model loses 0.024.
 - None of the variants improves on the original EEGNet, so the original model is the one reported.
 
 Single-seed variants are compared with baseline seed 0 (`results/eegnet/both/20261124-160122_blocks`), time shift with the three baseline seeds (`20261124-160122_blocks`, `20261125-233125_blocks`, `20261126-032934_blocks`). Variant results are under `results/eegnet_group_norm`, `results/eegnet_logvar_pool`, `results/eegnet_time_shift` and `results/eegnet_pruning`.
