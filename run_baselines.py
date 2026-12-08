@@ -135,7 +135,7 @@ def main():
         "within_session": f"source session(s) of the chosen direction, {split_text}",
         "cross_session": "train on the same 75% of the source session, test on all of the target session",
         "cross_subject": "leave-one-subject-out: train on all trials of the other selected subjects, test on the same held-out trials as within_session",
-        "cross_subject_matched": "as cross_subject, but train on a class- and subject-stratified sample of other subjects' trials matching the within_session training size",
+        "cross_subject_matched": "as cross_subject, but train on a random sample of other subjects' trials matching the within_session training size, stratified by subject and class when the sample can hold every subject-class pair and by class only otherwise",
         "cross_subject_all_trials": "original definition: same LOSO model as cross_subject, tested on all trials of the held-out subject, seed-independent",
     }
     save_tables(out_dir, results, predictions, tables, config)
